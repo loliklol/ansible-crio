@@ -1,0 +1,114 @@
+use sea_orm::DatabaseConnection;
+use sea_orm_migration::MigrationTrait;
+use sea_orm_migration::prelude::*;
+
+mod m00001_create_ticket;
+mod m00002_create_session;
+mod m00003_create_recording;
+mod m00004_create_known_host;
+mod m00005_create_log_entry;
+mod m00006_add_session_protocol;
+mod m00007_targets_and_roles;
+mod m00008_users;
+mod m00009_credential_models;
+mod m00010_parameters;
+mod m00011_rsa_key_algos;
+mod m00012_add_openssh_public_key_label;
+mod m00013_add_openssh_public_key_dates;
+mod m00014_api_tokens;
+mod m00015_fix_public_key_dates;
+mod m00016_fix_public_key_length;
+mod m00017_descriptions;
+mod m00018_ticket_description;
+mod m00019_rate_limits;
+mod m00020_target_groups;
+mod m00021_ldap_server;
+mod m00022_user_ldap_link;
+mod m00023_ldap_username_attribute;
+mod m00024_ssh_key_attribute;
+mod m00025_ldap_uuid_attribute;
+mod m00026_ssh_client_auth;
+mod m00027_ca;
+mod m00028_certificate_credentials;
+mod m00029_certificate_revocation;
+mod m00030_add_recording_metadata;
+mod m00031_minimize_password_login;
+mod m00032_admin_roles;
+mod m00033_add_log_target;
+mod m00034_add_log_related_fields;
+mod m00035_ticket_user_target_id;
+mod m00036_user_role_expiry_history;
+mod m00037_database_target_auth;
+mod m00038_fix_target_auth_tags;
+mod m00039_show_session_menu;
+mod m00040_allowed_ip_range;
+mod m00041_fix_user_role_assignment_dates;
+mod m00042_database_target_auth_again;
+mod m00043_unique_usernames;
+mod m00044_ticket_requests;
+mod m00045_role_default_flag;
+mod m00046_max_api_token_duration;
+mod m00047_record_scp;
+mod m00048_target_click_action;
+
+pub struct Migrator;
+
+#[async_trait::async_trait]
+impl MigratorTrait for Migrator {
+    fn migrations() -> Vec<Box<dyn MigrationTrait>> {
+        vec![
+            Box::new(m00001_create_ticket::Migration),
+            Box::new(m00002_create_session::Migration),
+            Box::new(m00003_create_recording::Migration),
+            Box::new(m00004_create_known_host::Migration),
+            Box::new(m00005_create_log_entry::Migration),
+            Box::new(m00006_add_session_protocol::Migration),
+            Box::new(m00007_targets_and_roles::Migration),
+            Box::new(m00008_users::Migration),
+            Box::new(m00009_credential_models::Migration),
+            Box::new(m00010_parameters::Migration),
+            Box::new(m00011_rsa_key_algos::Migration),
+            Box::new(m00012_add_openssh_public_key_label::Migration),
+            Box::new(m00013_add_openssh_public_key_dates::Migration),
+            Box::new(m00014_api_tokens::Migration),
+            Box::new(m00015_fix_public_key_dates::Migration),
+            Box::new(m00016_fix_public_key_length::Migration),
+            Box::new(m00017_descriptions::Migration),
+            Box::new(m00018_ticket_description::Migration),
+            Box::new(m00019_rate_limits::Migration),
+            Box::new(m00020_target_groups::Migration),
+            Box::new(m00021_ldap_server::Migration),
+            Box::new(m00022_user_ldap_link::Migration),
+            Box::new(m00023_ldap_username_attribute::Migration),
+            Box::new(m00024_ssh_key_attribute::Migration),
+            Box::new(m00025_ldap_uuid_attribute::Migration),
+            Box::new(m00026_ssh_client_auth::Migration),
+            Box::new(m00027_ca::Migration),
+            Box::new(m00028_certificate_credentials::Migration),
+            Box::new(m00029_certificate_revocation::Migration),
+            Box::new(m00030_add_recording_metadata::Migration),
+            Box::new(m00031_minimize_password_login::Migration),
+            Box::new(m00032_admin_roles::Migration),
+            Box::new(m00033_add_log_target::Migration),
+            Box::new(m00034_add_log_related_fields::Migration),
+            Box::new(m00035_ticket_user_target_id::Migration),
+            Box::new(m00036_user_role_expiry_history::Migration),
+            Box::new(m00037_database_target_auth::Migration),
+            Box::new(m00038_fix_target_auth_tags::Migration),
+            Box::new(m00039_show_session_menu::Migration),
+            Box::new(m00040_allowed_ip_range::Migration),
+            Box::new(m00041_fix_user_role_assignment_dates::Migration),
+            Box::new(m00042_database_target_auth_again::Migration),
+            Box::new(m00043_unique_usernames::Migration),
+            Box::new(m00044_ticket_requests::Migration),
+            Box::new(m00045_role_default_flag::Migration),
+            Box::new(m00046_max_api_token_duration::Migration),
+            Box::new(m00047_record_scp::Migration),
+            Box::new(m00048_target_click_action::Migration),
+        ]
+    }
+}
+
+pub async fn migrate_database(connection: &DatabaseConnection) -> Result<(), DbErr> {
+    Migrator::up(connection, None).await
+}
