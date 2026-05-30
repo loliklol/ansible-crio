@@ -53,7 +53,18 @@ UI-чекбокс намеренно НЕ добавлен (это правки 
 - **DB-таргет**: PATCH через admin API, в `options` положить `"impersonate": true`
   (сериализуется в тот же JSON-blob).
 
+## Документация для команд
+
+- Обзор и навигация: [`docs/k8s-impersonation/README.md`](docs/k8s-impersonation/README.md)
+- Setup кластера (платформа): [`docs/k8s-impersonation/admin-setup.md`](docs/k8s-impersonation/admin-setup.md)
+- Онбординг команды: [`docs/k8s-impersonation/onboard-team.md`](docs/k8s-impersonation/onboard-team.md)
+- Гайд пользователя: [`docs/k8s-impersonation/user-guide.md`](docs/k8s-impersonation/user-guide.md)
+- Готовые RBAC-манифесты: [`deploy/rbac/`](deploy/rbac/) — `kubectl apply -k deploy/rbac`
+
 ## RBAC в кластере (один раз)
+
+> Готовые манифесты: [`deploy/rbac/`](deploy/rbac/). Ниже — те же объекты инлайном.
+
 
 ```yaml
 apiVersion: rbac.authorization.k8s.io/v1

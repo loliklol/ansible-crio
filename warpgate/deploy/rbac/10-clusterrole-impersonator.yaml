@@ -1,0 +1,24 @@
+# Право выдавать себя за пользователей и группы.
+# Это единственное «привилегированное» право, которое нужно апстрим-SA Warpgate.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: warpgate-impersonator
+  labels:
+    app.kubernetes.io/managed-by: warpgate
+rules:
+  - apiGroups: [""]
+    resources: ["users", "groups"]
+    verbs: ["impersonate"]
+
+  # БЕЗОПАСНЕЕ (опционально): разрешить выдавать себя только за конкретные группы,
+  # чтобы скомпрометированный SA не мог имперсонировать произвольного админа.
+  # Тогда замени правило выше на два явных:
+  #
+  # - apiGroups: [""]
+  #   resources: ["users"]
+  #   verbs: ["impersonate"]
+  # - apiGroups: [""]
+  #   resources: ["groups"]
+  #   verbs: ["impersonate"]
+  #   resourceNames: ["team-a", "team-b", "team-c"]

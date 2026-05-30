@@ -1,0 +1,28 @@
+# ШАБЛОН доступа команды к namespace.
+# Скопируй этот файл по одному на каждый namespace, который команда должна видеть,
+# и поменяй: имя RoleBinding, namespace, имя группы (= роль в Warpgate) и роль (edit/view/admin).
+#
+# Логика: Warpgate шлёт `Impersonate-Group: <роль пользователя>`. Здесь мы биндим
+# эту группу к встроенной ClusterRole в конкретном namespace.
+#
+# Пример: команде team-a — права edit в namespace ns-1.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: warpgate-team-a-edit
+  namespace: ns-1
+  labels:
+    app.kubernetes.io/managed-by: warpgate
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: edit            # встроенные: view (RO) | edit (RW без RBAC) | admin (RW + RBAC namespace)
+subjects:
+  - kind: Group
+    name: team-a        # = имя роли в Warpgate -> Impersonate-Group
+    apiGroup: rbac.authorization.k8s.io
+
+  # Альтернатива — привязка к конкретному пользователю (= Impersonate-User):
+  # - kind: User
+  #   name: ivan.petrov          # username в Warpgate
+  #   apiGroup: rbac.authorization.k8s.io
