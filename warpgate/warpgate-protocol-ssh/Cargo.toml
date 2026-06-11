@@ -1,0 +1,32 @@
+[package]
+edition = "2024"
+license = "Apache-2.0"
+name = "warpgate-protocol-ssh"
+version = "0.23.4"
+publish = false
+
+[dependencies]
+termcolor = { version = "1", default-features = false }
+anyhow.workspace = true
+async-trait = { version = "0.1", default-features = false }
+bimap = { version = "0.6", default-features = false, features = ["std"] }
+bytes.workspace = true
+dialoguer.workspace = true
+curve25519-dalek = { version = "4.0.0", default-features = false } # pin due to build fail on x86
+ed25519-dalek = { version = "2.0.0", default-features = false } # pin due to build fail on x86 in 2.1
+futures.workspace = true
+russh.workspace = true
+serde.workspace = true
+sea-orm.workspace = true
+thiserror.workspace = true
+time = { version = "0.3", default-features = false }
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+url.workspace = true
+warpgate-aws = { path = "../warpgate-aws", default-features = false }
+warpgate-common = { path = "../warpgate-common", default-features = false }
+warpgate-common-http = { path = "../warpgate-common-http", default-features = false }
+warpgate-core = { path = "../warpgate-core", default-features = false }
+warpgate-db-entities = { path = "../warpgate-db-entities", default-features = false }
+zeroize = { version = "^1.5", default-features = false }

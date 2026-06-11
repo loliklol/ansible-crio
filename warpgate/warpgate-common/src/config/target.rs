@@ -1,0 +1,318 @@
+use std::collections::HashMap;
+
+use poem_openapi::{Object, Union};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+use warpgate_tls::TlsMode;
+
+use super::defaults::{
+    _default_empty_string, _default_empty_vec, _default_mysql_port,
+    _default_postgres_idle_timeout_str, _default_ssh_port, _default_true, _default_username,
+};
+use crate::Secret;
+
+#[derive(Debug, Deserialize, Serialize, Clone, PartialEq, Eq, Object)]
+pub struct KubernetesTargetCertificateAuth {
+    pub certificate: Secret<String>,
+    pub private_key: Secret<String>,
+}
+
+impl Default for KubernetesTargetCertificateAuth {
+    fn default() -> Self {
+        Self {
+            certificate: Secret::new(String::new()),
+            private_key: Secret::new(String::new()),
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone, Object)]
+pub struct TargetSSHOptions {
+    pub host: String,
+    #[serde(default = "_default_ssh_port")]
+    pub port: u16,
+    #[serde(default = "_default_username")]
+    pub username: String,
+    #[serde(default)]
+    pub allow_insecure_algos: Option<bool>,
+    #[serde(default)]
+    pub auth: SSHTargetAuth,
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone, PartialEq, Eq, Union)]
+#[serde(tag = "kind")]
+#[oai(discriminator_name = "kind", one_of)]
+pub enum SSHTargetAuth {
+    #[serde(rename = "password")]
+    Password(SshTargetPasswordAuth),
+    #[serde(rename = "publickey")]
+    PublicKey(SshTargetPublicKeyAuth),
+    #[serde(rename = "iam_role")]
+    IamRole(SshTargetIamRoleAuth),
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone, PartialEq, Eq, Object)]
+pub struct SshTargetPasswordAuth {
+    pub password: Secret<String>,
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone, PartialEq, Eq, Object, Default)]
+pub struct SshTargetPublicKeyAuth {}
+
+#[derive(Debug, Deserialize, Serialize, Clone, PartialEq, Eq, Object, Default)]
+pub struct SshTargetIamRoleAuth {}
+
+impl Default for SSHTargetAuth {
+    fn default() -> Self {
+        Self::PublicKey(SshTargetPublicKeyAuth::default())
+    }
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone, Object)]
+pub struct TargetHTTPOptions {
+    #[serde(default = "_default_empty_string")]
+    pub url: String,
+
+    #[serde(default)]
+    pub tls: Tls,
+
+    #[serde(default)]
+    pub headers: Option<HashMap<String, String>>,
+
+    #[serde(default)]
+    pub external_host: Option<String>,
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone, Object)]
+pub struct Tls {
+    #[serde(default)]
+    pub mode: TlsMode,
+
+    #[serde(default = "_default_true")]
+    pub verify: bool,
+}
+
+#[allow(clippy::derivable_impls)]
+impl Default for Tls {
+    fn default() -> Self {
+        Self {
+            mode: TlsMode::default(),
+            verify: false,
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone, PartialEq, Eq, Union)]
+#[serde(tag = "kind")]
+#[oai(discriminator_name = "kind", one_of)]
+pub enum DatabaseTargetAuth {
+    #[serde(rename = "password")]
+    Password(DatabaseTargetPasswordAuth),
+    #[serde(rename = "iam_role")]
+    IamRole(DatabaseTargetIamRoleAuth),
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone, PartialEq, Eq, Object, Default)]
+pub struct DatabaseTargetPasswordAuth {
+    #[serde(default)]
+    pub password: String,
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone, PartialEq, Eq, Object, Default)]
+pub struct DatabaseTargetIamRoleAuth {}
+
+impl Default for DatabaseTargetAuth {
+    fn default() -> Self {
+        Self::Password(DatabaseTargetPasswordAuth::default())
+    }
+}
+
+impl DatabaseTargetAuth {
+    pub const fn password(&self) -> Option<&str> {
+        match self {
+            Self::Password(auth) => Some(auth.password.as_str()),
+            Self::IamRole(_) => None,
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone, Object)]
+pub struct TargetMySqlOptions {
+    #[serde(default = "_default_empty_string")]
+    pub host: String,
+
+    #[serde(default = "_default_mysql_port")]
+    pub port: u16,
+
+    #[serde(default = "_default_username")]
+    pub username: String,
+
+    #[serde(default)]
+    auth: Option<DatabaseTargetAuth>,
+
+    /// Deprecated: use `auth` instead. Kept for backward compatibility with old configs/API clients.
+    #[serde(default, skip_serializing)]
+    #[oai(deprecated)]
+    password: Option<String>,
+
+    #[serde(default)]
+    pub tls: Tls,
+
+    #[serde(default)]
+    pub default_database_name: Option<String>,
+}
+
+impl TargetMySqlOptions {
+    pub fn effective_auth(&self) -> DatabaseTargetAuth {
+        if let Some(auth) = &self.auth {
+            auth.clone()
+        } else {
+            DatabaseTargetAuth::Password(DatabaseTargetPasswordAuth {
+                password: self.password.clone().unwrap_or_default(),
+            })
+        }
+    }
+
+    pub fn normalize(&mut self) {
+        if let Some(password) = self.password.take() {
+            self.auth = Some(DatabaseTargetAuth::Password(DatabaseTargetPasswordAuth {
+                password,
+            }));
+        } else if self.auth.is_none() {
+            self.auth = Some(DatabaseTargetAuth::Password(DatabaseTargetPasswordAuth {
+                password: String::new(),
+            }));
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone, Object)]
+pub struct TargetPostgresOptions {
+    #[serde(default = "_default_empty_string")]
+    pub host: String,
+
+    #[serde(default = "_default_mysql_port")]
+    pub port: u16,
+
+    #[serde(default = "_default_username")]
+    pub username: String,
+
+    #[serde(default)]
+    auth: Option<DatabaseTargetAuth>,
+
+    /// Deprecated: use `auth` instead. Kept for backward compatibility with old configs/API clients.
+    #[serde(default, skip_serializing)]
+    #[oai(deprecated)]
+    password: Option<String>,
+
+    #[serde(default)]
+    pub tls: Tls,
+
+    #[serde(default = "_default_postgres_idle_timeout_str")]
+    pub idle_timeout: Option<String>,
+
+    #[serde(default)]
+    pub default_database_name: Option<String>,
+}
+
+impl TargetPostgresOptions {
+    pub fn effective_auth(&self) -> DatabaseTargetAuth {
+        if let Some(auth) = &self.auth {
+            auth.clone()
+        } else {
+            DatabaseTargetAuth::Password(DatabaseTargetPasswordAuth {
+                password: self.password.clone().unwrap_or_default(),
+            })
+        }
+    }
+
+    pub fn normalize(&mut self) {
+        if let Some(password) = self.password.take() {
+            self.auth = Some(DatabaseTargetAuth::Password(DatabaseTargetPasswordAuth {
+                password,
+            }));
+        } else if self.auth.is_none() {
+            self.auth = Some(DatabaseTargetAuth::Password(DatabaseTargetPasswordAuth {
+                password: String::new(),
+            }));
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone, Object)]
+pub struct TargetKubernetesOptions {
+    #[serde(default = "_default_empty_string")]
+    pub cluster_url: String,
+
+    #[serde(default)]
+    pub tls: Tls,
+
+    #[serde(default)]
+    pub auth: KubernetesTargetAuth,
+
+    /// When enabled, Warpgate connects upstream with the configured service
+    /// account but adds `Impersonate-User`/`Impersonate-Group` headers carrying
+    /// the authenticated Warpgate user and their roles. This lets a single
+    /// target + in-cluster RBAC scope access per user/namespace transparently.
+    #[serde(default)]
+    pub impersonate: bool,
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone, PartialEq, Eq, Union)]
+#[serde(tag = "kind")]
+#[oai(discriminator_name = "kind", one_of)]
+pub enum KubernetesTargetAuth {
+    #[serde(rename = "token")]
+    Token(KubernetesTargetTokenAuth),
+    #[serde(rename = "certificate")]
+    Certificate(KubernetesTargetCertificateAuth),
+    #[serde(rename = "iam_role")]
+    IamRole(KubernetesTargetIamRoleAuth),
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone, PartialEq, Eq, Object)]
+pub struct KubernetesTargetTokenAuth {
+    pub token: Secret<String>,
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone, PartialEq, Eq, Object, Default)]
+pub struct KubernetesTargetIamRoleAuth {}
+
+impl Default for KubernetesTargetAuth {
+    fn default() -> Self {
+        Self::Certificate(KubernetesTargetCertificateAuth::default())
+    }
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone, Object)]
+pub struct Target {
+    #[serde(default)]
+    pub id: Uuid,
+    pub name: String,
+    pub description: String,
+    #[serde(default = "_default_empty_vec")]
+    pub allow_roles: Vec<String>,
+    #[serde(flatten)]
+    pub options: TargetOptions,
+    pub rate_limit_bytes_per_second: Option<u32>,
+    pub group_id: Option<Uuid>,
+    pub ticket_max_duration_seconds: Option<i64>,
+    pub ticket_requests_disabled: bool,
+    pub ticket_require_approval: bool,
+    pub ticket_max_uses: Option<i16>,
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone, Union)]
+#[oai(discriminator_name = "kind", one_of)]
+pub enum TargetOptions {
+    #[serde(rename = "ssh")]
+    Ssh(TargetSSHOptions),
+    #[serde(rename = "http")]
+    Http(TargetHTTPOptions),
+    #[serde(rename = "kubernetes")]
+    Kubernetes(TargetKubernetesOptions),
+    #[serde(rename = "mysql")]
+    MySql(TargetMySqlOptions),
+    #[serde(rename = "postgres")]
+    Postgres(TargetPostgresOptions),
+}

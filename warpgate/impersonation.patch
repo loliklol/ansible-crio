@@ -1,0 +1,133 @@
+diff --git a/warpgate-common/src/config/target.rs b/warpgate-common/src/config/target.rs
+index 6c82bb7..c2c9e08 100644
+--- a/warpgate-common/src/config/target.rs
++++ b/warpgate-common/src/config/target.rs
+@@ -249,6 +249,13 @@ pub struct TargetKubernetesOptions {
+ 
+     #[serde(default)]
+     pub auth: KubernetesTargetAuth,
++
++    /// When enabled, Warpgate connects upstream with the configured service
++    /// account but adds `Impersonate-User`/`Impersonate-Group` headers carrying
++    /// the authenticated Warpgate user and their roles. This lets a single
++    /// target + in-cluster RBAC scope access per user/namespace transparently.
++    #[serde(default)]
++    pub impersonate: bool,
+ }
+ 
+ #[derive(Debug, Deserialize, Serialize, Clone, PartialEq, Eq, Union)]
+diff --git a/warpgate-protocol-kubernetes/src/server/auth.rs b/warpgate-protocol-kubernetes/src/server/auth.rs
+index 2c11566..3348f1f 100644
+--- a/warpgate-protocol-kubernetes/src/server/auth.rs
++++ b/warpgate-protocol-kubernetes/src/server/auth.rs
+@@ -114,8 +114,8 @@ pub async fn authenticate_and_get_target(
+ 
+ pub async fn create_authenticated_client(
+     k8s_options: &TargetKubernetesOptions,
+-    _auth_user: Option<&String>,
+-    _services: &Services,
++    auth_user: Option<&String>,
++    services: &Services,
+ ) -> anyhow::Result<reqwest::ClientBuilder> {
+     debug!(
+         server_url = ?k8s_options.cluster_url,
+@@ -131,9 +131,35 @@ pub async fn create_authenticated_client(
+         client_builder = client_builder.danger_accept_invalid_certs(true);
+     }
+ 
++    let mut headers = reqwest::header::HeaderMap::new();
++
++    // Transparently impersonate the Warpgate user (and their roles as K8s
++    // groups) so a single upstream service account + in-cluster RBAC can scope
++    // access per user/namespace. See `TargetKubernetesOptions::impersonate`.
++    if k8s_options.impersonate {
++        if let Some(username) = auth_user {
++            headers.insert(
++                "Impersonate-User",
++                reqwest::header::HeaderValue::from_str(username)
++                    .context("setting Impersonate-User header")?,
++            );
++            for group in impersonation_groups(username, services).await? {
++                match reqwest::header::HeaderValue::from_str(&group) {
++                    Ok(value) => {
++                        headers.append("Impersonate-Group", value);
++                    }
++                    Err(e) => {
++                        warn!(role = group, error = ?e, "Skipping non-ASCII role as Impersonate-Group");
++                    }
++                }
++            }
++        } else {
++            warn!("Impersonation enabled but no authenticated Warpgate user is available");
++        }
++    }
++
+     match &k8s_options.auth {
+         warpgate_common::KubernetesTargetAuth::Token(auth) => {
+-            let mut headers = reqwest::header::HeaderMap::new();
+             headers.insert(
+                 reqwest::header::AUTHORIZATION,
+                 reqwest::header::HeaderValue::from_str(&format!(
+@@ -142,7 +168,6 @@ pub async fn create_authenticated_client(
+                 ))
+                 .context("setting Authorization header")?,
+             );
+-            client_builder = client_builder.default_headers(headers);
+         }
+         warpgate_common::KubernetesTargetAuth::Certificate(auth) => {
+             // Expect PEM certificate and PEM private key in the auth config
+@@ -170,19 +195,52 @@ pub async fn create_authenticated_client(
+                 .await
+                 .context("EKS token generation")?;
+ 
+-            let mut headers = reqwest::header::HeaderMap::new();
+             headers.insert(
+                 reqwest::header::AUTHORIZATION,
+                 reqwest::header::HeaderValue::from_str(&format!("Bearer {token}"))
+                     .context("setting Authorization header for EKS token")?,
+             );
+-            client_builder = client_builder.default_headers(headers);
+         }
+     }
+ 
++    client_builder = client_builder.default_headers(headers);
++
+     Ok(client_builder)
+ }
+ 
++/// Fetch the Warpgate role names assigned to a user, sent to the upstream
++/// Kubernetes API as `Impersonate-Group` headers when impersonation is enabled.
++async fn impersonation_groups(username: &str, services: &Services) -> anyhow::Result<Vec<String>> {
++    use warpgate_db_entities::{Role, User, UserRoleAssignment};
++
++    let db = services.db.lock().await;
++
++    let Some(user_model) = User::Entity::find()
++        .filter(User::Column::Username.eq(username))
++        .one(&*db)
++        .await?
++    else {
++        return Ok(vec![]);
++    };
++
++    let assignments = UserRoleAssignment::Entity::find_active()
++        .filter(UserRoleAssignment::Column::UserId.eq(user_model.id))
++        .all(&*db)
++        .await?;
++
++    let role_ids = assignments.iter().map(|a| a.role_id).collect::<Vec<_>>();
++    if role_ids.is_empty() {
++        return Ok(vec![]);
++    }
++
++    let roles = Role::Entity::find()
++        .filter(Role::Column::Id.is_in(role_ids))
++        .all(&*db)
++        .await?;
++
++    Ok(roles.into_iter().map(|r| r.name).collect())
++}
++
+ // Helper function to validate client certificate against database
+ pub async fn validate_client_certificate(
+     cert_der: &[u8],

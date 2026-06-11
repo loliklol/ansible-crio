@@ -1,0 +1,11 @@
+# Базовая (общая) часть RBAC — применяется один раз на кластер.
+# RoleBinding'и команд (30-*) НЕ включены сюда намеренно: их добавляют по мере
+# онбординга команд (см. docs/k8s-impersonation/onboard-team.md).
+#
+#   kubectl apply -k warpgate/deploy/rbac
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - 00-namespace-and-serviceaccount.yaml
+  - 10-clusterrole-impersonator.yaml
+  - 20-clusterrolebinding-impersonator.yaml

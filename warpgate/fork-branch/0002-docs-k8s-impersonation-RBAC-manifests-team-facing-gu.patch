@@ -1,0 +1,569 @@
+From 5cbdf3646163e4425286f83ac09fff48ce5d92e8 Mon Sep 17 00:00:00 2001
+From: Cursor Agent <cursoragent@cursor.com>
+Date: Thu, 11 Jun 2026 14:59:39 +0000
+Subject: [PATCH 2/2] docs(k8s): impersonation RBAC manifests + team-facing
+ guides
+
+- deploy/rbac/: kubectl apply -k ready manifests (namespace+SA+token,
+  impersonator ClusterRole/Binding, per-namespace RoleBinding template,
+  kustomization for the shared base)
+- docs/k8s-impersonation/: README index, admin-setup, onboard-team runbook,
+  user-guide (markdown force-added; repo .gitignore excludes *.md)
+- IMPERSONATION_PATCH.md: patch overview and pointers
+---
+ IMPERSONATION_PATCH.md                        | 109 ++++++++++++++++++
+ .../rbac/00-namespace-and-serviceaccount.yaml |  29 +++++
+ deploy/rbac/10-clusterrole-impersonator.yaml  |  24 ++++
+ .../20-clusterrolebinding-impersonator.yaml   |  15 +++
+ deploy/rbac/30-rolebinding-team-example.yaml  |  28 +++++
+ deploy/rbac/kustomization.yaml                |  11 ++
+ docs/k8s-impersonation/README.md              |  37 ++++++
+ docs/k8s-impersonation/admin-setup.md         |  89 ++++++++++++++
+ docs/k8s-impersonation/onboard-team.md        |  68 +++++++++++
+ docs/k8s-impersonation/user-guide.md          |  61 ++++++++++
+ 10 files changed, 471 insertions(+)
+ create mode 100644 IMPERSONATION_PATCH.md
+ create mode 100644 deploy/rbac/00-namespace-and-serviceaccount.yaml
+ create mode 100644 deploy/rbac/10-clusterrole-impersonator.yaml
+ create mode 100644 deploy/rbac/20-clusterrolebinding-impersonator.yaml
+ create mode 100644 deploy/rbac/30-rolebinding-team-example.yaml
+ create mode 100644 deploy/rbac/kustomization.yaml
+ create mode 100644 docs/k8s-impersonation/README.md
+ create mode 100644 docs/k8s-impersonation/admin-setup.md
+ create mode 100644 docs/k8s-impersonation/onboard-team.md
+ create mode 100644 docs/k8s-impersonation/user-guide.md
+
+diff --git a/IMPERSONATION_PATCH.md b/IMPERSONATION_PATCH.md
+new file mode 100644
+index 0000000..e27abcc
+--- /dev/null
++++ b/IMPERSONATION_PATCH.md
+@@ -0,0 +1,109 @@
++# Warpgate — прозрачная impersonation для Kubernetes-таргетов
++
++Форк `warp-tech/warpgate` (база: `main` @ `v0.23.4`, commit `11fdcbd`) с патчем,
++который позволяет обслуживать **один** Kubernetes-таргет на кластер и раздавать
++доступ к namespace per-user силами k8s RBAC, без заведения отдельного таргета/SA
++на каждую комбинацию «пользователь × namespace».
++
++## Идея
++
++Раньше: 1 таргет = 1 кластер + 1 апстрим service account. Чтобы дать A пять
++namespace, а B десять — плодили таргеты/SA-токены.
++
++Теперь: таргет по-прежнему ходит в кластер настроенным апстрим-SA, но при
++включённом `impersonate` добавляет к каждому запросу заголовки:
++
++- `Impersonate-User: <warpgate-username>`
++- `Impersonate-Group: <role>` — по одному на каждую роль пользователя в Warpgate
++
++Дальше доступ решает **RBAC внутри кластера**. В audit-логе кластера виден
++реальный человек. Покрыты и REST, и websocket (`exec`/`attach`/`logs`), т.к.
++инъекция сделана в общем `create_authenticated_client`.
++
++## Что изменено
++
++- `warpgate-common/src/config/target.rs` — новое поле
++  `TargetKubernetesOptions::impersonate: bool` (`#[serde(default)]`, по умолчанию
++  `false`, обратная совместимость).
++- `warpgate-protocol-kubernetes/src/server/auth.rs` —
++  `create_authenticated_client` инжектит `Impersonate-*` через `default_headers`;
++  helper `impersonation_groups` тянет роли пользователя из БД
++  (active-assignments → имена ролей).
++
++Готовый diff против upstream: `impersonation.patch`.
++
++## Сборка
++
++```bash
++cargo build --release -p warpgate
++# или проверка только k8s-крейта:
++cargo check -p warpgate-protocol-kubernetes
++```
++
++Проверено: `cargo check -p warpgate-protocol-kubernetes` — `Finished`, без ошибок.
++
++## Включение на таргете
++
++UI-чекбокс намеренно НЕ добавлен (это правки Svelte
++`CreateTarget.svelte`/`EditTarget.svelte` + регенерация OpenAPI TS-клиента —
++отдельный скоуп; поле уже в OpenAPI-схеме). Пока включать так:
++
++- **config-таргет** (`warpgate.yaml`): в блоке `kubernetes:` добавить
++  `impersonate: true`.
++- **DB-таргет**: PATCH через admin API, в `options` положить `"impersonate": true`
++  (сериализуется в тот же JSON-blob).
++
++## Документация для команд
++
++- Обзор и навигация: [`docs/k8s-impersonation/README.md`](docs/k8s-impersonation/README.md)
++- Setup кластера (платформа): [`docs/k8s-impersonation/admin-setup.md`](docs/k8s-impersonation/admin-setup.md)
++- Онбординг команды: [`docs/k8s-impersonation/onboard-team.md`](docs/k8s-impersonation/onboard-team.md)
++- Гайд пользователя: [`docs/k8s-impersonation/user-guide.md`](docs/k8s-impersonation/user-guide.md)
++- Готовые RBAC-манифесты: [`deploy/rbac/`](deploy/rbac/) — `kubectl apply -k deploy/rbac`
++
++## RBAC в кластере (один раз)
++
++> Готовые манифесты: [`deploy/rbac/`](deploy/rbac/). Ниже — те же объекты инлайном.
++
++
++```yaml
++apiVersion: rbac.authorization.k8s.io/v1
++kind: ClusterRole
++metadata: { name: warpgate-impersonator }
++rules:
++- apiGroups: [""]
++  resources: ["users", "groups"]
++  verbs: ["impersonate"]
++---
++apiVersion: rbac.authorization.k8s.io/v1
++kind: ClusterRoleBinding
++metadata: { name: warpgate-impersonator }
++roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: warpgate-impersonator }
++subjects:
++- kind: ServiceAccount
++  name: warpgate-proxy        # SA, чей token/cert стоит в таргете
++  namespace: warpgate
++---
++# на каждый namespace: группе (= роль warpgate) или конкретному юзеру
++apiVersion: rbac.authorization.k8s.io/v1
++kind: RoleBinding
++metadata: { name: team-a-edit, namespace: ns-1 }
++roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit }
++subjects:
++- kind: Group                 # имя = роль warpgate -> Impersonate-Group
++  name: team-a
++  apiGroup: rbac.authorization.k8s.io
++# либо per-user:
++# - kind: User
++#   name: <warpgate-username> # = Impersonate-User
++#   apiGroup: rbac.authorization.k8s.io
++```
++
++A → роль `team-a` → RoleBinding в 5 ns; B → `team-b` → в 10 ns. Один таргет,
++ноль персональных SA-токенов, новый namespace = один RoleBinding.
++
++## Подводные камни
++
++- Апстрим-SA обязан иметь `impersonate` (ClusterRole выше), иначе K8s вернёт 403.
++- Имена ролей Warpgate должны совпадать с `Group` в RoleBinding (или биндись на `User`).
++- Не-ASCII в имени роли пропускается с предупреждением (HTTP-заголовки только ASCII).
+diff --git a/deploy/rbac/00-namespace-and-serviceaccount.yaml b/deploy/rbac/00-namespace-and-serviceaccount.yaml
+new file mode 100644
+index 0000000..2ce4ff2
+--- /dev/null
++++ b/deploy/rbac/00-namespace-and-serviceaccount.yaml
+@@ -0,0 +1,29 @@
++# Апстрим service account, под которым Warpgate ходит в кластер.
++# Его token/cert прописывается в Kubernetes-таргете Warpgate.
++apiVersion: v1
++kind: Namespace
++metadata:
++  name: warpgate
++  labels:
++    app.kubernetes.io/managed-by: warpgate
++---
++apiVersion: v1
++kind: ServiceAccount
++metadata:
++  name: warpgate-proxy
++  namespace: warpgate
++  labels:
++    app.kubernetes.io/managed-by: warpgate
++---
++# Долгоживущий токен для SA (k8s >= 1.24 не создаёт его автоматически).
++# Альтернатива: kubectl create token warpgate-proxy -n warpgate --duration=8760h
++apiVersion: v1
++kind: Secret
++metadata:
++  name: warpgate-proxy-token
++  namespace: warpgate
++  annotations:
++    kubernetes.io/service-account.name: warpgate-proxy
++  labels:
++    app.kubernetes.io/managed-by: warpgate
++type: kubernetes.io/service-account-token
+diff --git a/deploy/rbac/10-clusterrole-impersonator.yaml b/deploy/rbac/10-clusterrole-impersonator.yaml
+new file mode 100644
+index 0000000..98f737b
+--- /dev/null
++++ b/deploy/rbac/10-clusterrole-impersonator.yaml
+@@ -0,0 +1,24 @@
++# Право выдавать себя за пользователей и группы.
++# Это единственное «привилегированное» право, которое нужно апстрим-SA Warpgate.
++apiVersion: rbac.authorization.k8s.io/v1
++kind: ClusterRole
++metadata:
++  name: warpgate-impersonator
++  labels:
++    app.kubernetes.io/managed-by: warpgate
++rules:
++  - apiGroups: [""]
++    resources: ["users", "groups"]
++    verbs: ["impersonate"]
++
++  # БЕЗОПАСНЕЕ (опционально): разрешить выдавать себя только за конкретные группы,
++  # чтобы скомпрометированный SA не мог имперсонировать произвольного админа.
++  # Тогда замени правило выше на два явных:
++  #
++  # - apiGroups: [""]
++  #   resources: ["users"]
++  #   verbs: ["impersonate"]
++  # - apiGroups: [""]
++  #   resources: ["groups"]
++  #   verbs: ["impersonate"]
++  #   resourceNames: ["team-a", "team-b", "team-c"]
+diff --git a/deploy/rbac/20-clusterrolebinding-impersonator.yaml b/deploy/rbac/20-clusterrolebinding-impersonator.yaml
+new file mode 100644
+index 0000000..b5337fc
+--- /dev/null
++++ b/deploy/rbac/20-clusterrolebinding-impersonator.yaml
+@@ -0,0 +1,15 @@
++# Привязывает право impersonate к апстрим-SA Warpgate.
++apiVersion: rbac.authorization.k8s.io/v1
++kind: ClusterRoleBinding
++metadata:
++  name: warpgate-impersonator
++  labels:
++    app.kubernetes.io/managed-by: warpgate
++roleRef:
++  apiGroup: rbac.authorization.k8s.io
++  kind: ClusterRole
++  name: warpgate-impersonator
++subjects:
++  - kind: ServiceAccount
++    name: warpgate-proxy
++    namespace: warpgate
+diff --git a/deploy/rbac/30-rolebinding-team-example.yaml b/deploy/rbac/30-rolebinding-team-example.yaml
+new file mode 100644
+index 0000000..ae179a6
+--- /dev/null
++++ b/deploy/rbac/30-rolebinding-team-example.yaml
+@@ -0,0 +1,28 @@
++# ШАБЛОН доступа команды к namespace.
++# Скопируй этот файл по одному на каждый namespace, который команда должна видеть,
++# и поменяй: имя RoleBinding, namespace, имя группы (= роль в Warpgate) и роль (edit/view/admin).
++#
++# Логика: Warpgate шлёт `Impersonate-Group: <роль пользователя>`. Здесь мы биндим
++# эту группу к встроенной ClusterRole в конкретном namespace.
++#
++# Пример: команде team-a — права edit в namespace ns-1.
++apiVersion: rbac.authorization.k8s.io/v1
++kind: RoleBinding
++metadata:
++  name: warpgate-team-a-edit
++  namespace: ns-1
++  labels:
++    app.kubernetes.io/managed-by: warpgate
++roleRef:
++  apiGroup: rbac.authorization.k8s.io
++  kind: ClusterRole
++  name: edit            # встроенные: view (RO) | edit (RW без RBAC) | admin (RW + RBAC namespace)
++subjects:
++  - kind: Group
++    name: team-a        # = имя роли в Warpgate -> Impersonate-Group
++    apiGroup: rbac.authorization.k8s.io
++
++  # Альтернатива — привязка к конкретному пользователю (= Impersonate-User):
++  # - kind: User
++  #   name: ivan.petrov          # username в Warpgate
++  #   apiGroup: rbac.authorization.k8s.io
+diff --git a/deploy/rbac/kustomization.yaml b/deploy/rbac/kustomization.yaml
+new file mode 100644
+index 0000000..8217526
+--- /dev/null
++++ b/deploy/rbac/kustomization.yaml
+@@ -0,0 +1,11 @@
++# Базовая (общая) часть RBAC — применяется один раз на кластер.
++# RoleBinding'и команд (30-*) НЕ включены сюда намеренно: их добавляют по мере
++# онбординга команд (см. docs/k8s-impersonation/onboard-team.md).
++#
++#   kubectl apply -k deploy/rbac
++apiVersion: kustomize.config.k8s.io/v1beta1
++kind: Kustomization
++resources:
++  - 00-namespace-and-serviceaccount.yaml
++  - 10-clusterrole-impersonator.yaml
++  - 20-clusterrolebinding-impersonator.yaml
+diff --git a/docs/k8s-impersonation/README.md b/docs/k8s-impersonation/README.md
+new file mode 100644
+index 0000000..51c8b74
+--- /dev/null
++++ b/docs/k8s-impersonation/README.md
+@@ -0,0 +1,37 @@
++# Доступ к Kubernetes через Warpgate (impersonation)
++
++Комплект документации по схеме, где **один** Warpgate-таргет на кластер раздаёт
++доступ к namespace per-user/команду силами k8s RBAC. Пользователи не управляют
++ключами и не переключаются между десятками таргетов.
++
++## Кому что читать
++
++| Документ | Для кого | Что внутри |
++|----------|----------|------------|
++| [admin-setup.md](./admin-setup.md) | Платформенная команда (один раз на кластер) | Включить k8s-listener, создать таргет с `impersonate: true`, накатить базовый RBAC, выдать токен SA |
++| [onboard-team.md](./onboard-team.md) | Платформенная команда (на каждую команду/namespace) | Завести роль в Warpgate, назначить людей, выдать RoleBinding'и на нужные namespace |
++| [user-guide.md](./user-guide.md) | Конечные пользователи (разработчики) | Получить kubeconfig, подключиться `kubectl`/Lens, разобрать 403 |
++
++Манифесты RBAC: [`deploy/rbac/`](deploy/rbac/).
++Технические детали патча: [`IMPERSONATION_PATCH.md`](IMPERSONATION_PATCH.md).
++
++## Как это работает (коротко)
++
++```
++kubectl (логин юзера)                    апстрим-SA + Impersonate-User/Group
++   user  ───────────────►  Warpgate  ───────────────────────────────►  K8s API
++            креды юзера      (proxy)        RBAC кластера решает доступ
++```
++
++1. Пользователь логинится в Warpgate своими кредами (один токен/серт на все кластеры).
++2. Warpgate ходит в кластер **одним** апстрим-SA, но добавляет к каждому запросу
++   `Impersonate-User: <username>` и `Impersonate-Group: <роль Warpgate>`.
++3. Доступ решает **RBAC внутри кластера** (RoleBinding на группу/пользователя).
++4. В audit-логе кластера виден реальный человек; Warpgate пишет сессии.
++
++## Почему так, а не «таргет на каждый namespace»
++
++- namespace — не сущность Warpgate. Раньше плодили таргет+SA на каждую связку
++  «человек × namespace» → 20-30 таргетов.
++- Теперь: 1 таргет на кластер, ноль персональных SA-токенов, новый namespace =
++  один RoleBinding. Least-privilege сохраняется RBAC'ом, аудит — по человеку.
+diff --git a/docs/k8s-impersonation/admin-setup.md b/docs/k8s-impersonation/admin-setup.md
+new file mode 100644
+index 0000000..0d4f407
+--- /dev/null
++++ b/docs/k8s-impersonation/admin-setup.md
+@@ -0,0 +1,89 @@
++# Setup (платформенная команда, один раз на кластер)
++
++Предполагается, что Warpgate уже развёрнут. Шаги ниже включают k8s-доступ с
++impersonation для одного кластера. Повторить для каждого кластера.
++
++## 1. Включить Kubernetes-listener в Warpgate
++
++В `warpgate.yaml`:
++
++```yaml
++kubernetes:
++  enable: true
++  listen: '[::]:8443'
++  certificate: /var/lib/warpgate/tls.certificate.pem   # можно переиспользовать серт HTTP-листенера
++  key: /var/lib/warpgate/tls.key.pem
++```
++
++Перезапустить Warpgate.
++
++## 2. Завести апстрим-SA и базовый RBAC в кластере
++
++```bash
++kubectl apply -k deploy/rbac
++```
++
++Накатит: namespace `warpgate`, ServiceAccount `warpgate-proxy`, его токен-Secret,
++`ClusterRole`/`ClusterRoleBinding` `warpgate-impersonator` (право `impersonate`
++на users/groups). RoleBinding'и команд сюда НЕ входят — см. onboard-team.md.
++
++> Безопаснее ограничить, за кого можно выдавать себя — см. комментарий в
++> `deploy/rbac/10-clusterrole-impersonator.yaml` (`resourceNames`).
++
++## 3. Достать токен SA
++
++```bash
++kubectl get secret warpgate-proxy-token -n warpgate \
++  -o jsonpath='{.data.token}' | base64 -d; echo
++```
++
++(или эфемерно: `kubectl create token warpgate-proxy -n warpgate --duration=8760h`)
++
++CA-серт кластера, если нужен для проверки TLS:
++
++```bash
++kubectl get secret warpgate-proxy-token -n warpgate \
++  -o jsonpath='{.data.ca\.crt}' | base64 -d
++```
++
++## 4. Создать Kubernetes-таргет в Warpgate
++
++В админ-UI: `Config` → `Targets` → `Add target`, тип Kubernetes.
++- `cluster_url` — адрес API кластера (apiserver), не Warpgate.
++- Auth — `token`, вставить токен из шага 3.
++- `allow_roles` — какие роли Warpgate видят таргет.
++
++**Включить impersonation.** UI-чекбокса пока нет (см. IMPERSONATION_PATCH.md),
++поэтому одним из способов:
++
++- через `warpgate.yaml` (если таргет описан в конфиге) — добавить в блок таргета:
++  ```yaml
++  impersonate: true
++  ```
++- через admin API (если таргет в БД) — PATCH таргета, в `options` добавить
++  `"impersonate": true`.
++
++## 5. Проверка
++
++С пользователем, у которого есть роль на таргет и RoleBinding в каком-то ns:
++
++```bash
++kubectl --context <warpgate-context> get pods -n <его-namespace>      # OK
++kubectl --context <warpgate-context> get pods -n <чужой-namespace>    # Forbidden
++kubectl --context <warpgate-context> get nodes                         # Forbidden (нет cluster-wide прав)
++```
++
++Проверить, что апстрим реально импер­сонирует:
++
++```bash
++kubectl --context <warpgate-context> auth whoami
++# Username должен быть = username в Warpgate, Groups = его роли
++```
++
++## Чеклист
++
++- [ ] k8s-listener включён, Warpgate перезапущен
++- [ ] `kubectl apply -k deploy/rbac` применён
++- [ ] токен `warpgate-proxy` получен
++- [ ] таргет создан, auth=token, `impersonate: true`
++- [ ] `auth whoami` через таргет показывает реального юзера и его группы
+diff --git a/docs/k8s-impersonation/onboard-team.md b/docs/k8s-impersonation/onboard-team.md
+new file mode 100644
+index 0000000..83c1773
+--- /dev/null
++++ b/docs/k8s-impersonation/onboard-team.md
+@@ -0,0 +1,68 @@
++# Онбординг команды / выдача доступа к namespace
++
++Runbook на каждую команду или изменение доступа. Предполагается, что базовый
++setup кластера уже сделан (см. admin-setup.md).
++
++Модель: **роль в Warpgate == группа в K8s** (`Impersonate-Group`). Доступ к
++namespace = `RoleBinding` этой группы.
++
++## 1. Создать роль в Warpgate
++
++Админ-UI → `Config` → `Roles` → роль с именем команды, например `team-a`.
++
++> Имя роли попадёт в `Impersonate-Group`. Используй стабильные машинные имена
++> (`team-a`, `payments-dev`), они же будут в RoleBinding.
++
++## 2. Дать роли доступ к таргету кластера
++
++В настройках Kubernetes-таргета добавь роль `team-a` в `allow_roles` — иначе
++команда не увидит таргет.
++
++## 3. Назначить людей на роль
++
++Админ-UI → `Config` → `Users` → нужным людям выдать роль `team-a`.
++
++## 4. Выдать RoleBinding'и на namespace
++
++На каждый namespace, который команда должна видеть — один RoleBinding. Возьми
++шаблон `deploy/rbac/30-rolebinding-team-example.yaml`.
++
++Быстрый способ для набора namespace:
++
++```bash
++TEAM=team-a
++ROLE=edit                      # view | edit | admin
++NAMESPACES="ns-1 ns-2 ns-3 ns-4 ns-5"
++
++for ns in $NAMESPACES; do
++  kubectl create rolebinding "warpgate-${TEAM}-${ROLE}" \
++    --clusterrole="${ROLE}" --group="${TEAM}" -n "${ns}" \
++    --dry-run=client -o yaml | kubectl apply -f -
++done
++```
++
++Уровни доступа (встроенные ClusterRole):
++- `view` — только чтение;
++- `edit` — чтение/запись ресурсов, без управления RBAC;
++- `admin` — полный доступ в namespace, включая RBAC namespace.
++
++## 5. Проверка от лица команды
++
++```bash
++kubectl --context <warpgate-context> auth can-i list pods -n ns-1     # yes
++kubectl --context <warpgate-context> auth can-i list pods -n other    # no
++```
++
++## Снятие доступа
++
++- Убрать namespace у команды: `kubectl delete rolebinding warpgate-team-a-edit -n ns-X`.
++- Убрать человека: снять роль `team-a` у пользователя в Warpgate.
++- Распустить команду: удалить RoleBinding'и + роль в Warpgate.
++
++## Чеклист на команду
++
++- [ ] роль `team-<x>` создана в Warpgate
++- [ ] роль добавлена в `allow_roles` таргета
++- [ ] люди назначены на роль
++- [ ] RoleBinding'и на нужные namespace применены
++- [ ] `auth can-i` подтверждает доступ только к своим namespace
+diff --git a/docs/k8s-impersonation/user-guide.md b/docs/k8s-impersonation/user-guide.md
+new file mode 100644
+index 0000000..33c42ba
+--- /dev/null
++++ b/docs/k8s-impersonation/user-guide.md
+@@ -0,0 +1,61 @@
++# Подключение к Kubernetes через Warpgate (для пользователей)
++
++Тебе не нужны kubeconfig'и и токены от кластеров. Один вход в Warpgate — доступ
++ко всем кластерам, на которые у тебя есть права. Доступ к namespace выдаёт
++платформенная команда.
++
++## 1. Получить настройки подключения
++
++1. Открой веб-интерфейс Warpgate, залогинься.
++2. На главной выбери нужный Kubernetes-таргет.
++3. В диалоге нажми сгенерировать сертификат/credential — Warpgate отдаст готовый
++   `kubeconfig` с уже подставленными данными.
++
++Сохрани его, например, в `~/.kube/warpgate-<cluster>.yaml`, либо смержи в основной
++`~/.kube/config`.
++
++## 2. Подключиться
++
++```bash
++export KUBECONFIG=~/.kube/warpgate-<cluster>.yaml
++kubectl get pods -n <твой-namespace>
++```
++
++Если контекстов несколько (несколько кластеров) — переключайся как обычно:
++
++```bash
++kubectl config get-contexts
++kubectl config use-context <context>
++# удобно: kubectx / kubie
++```
++
++Работает любой клиент, который ходит в Kubernetes API напрямую: `kubectl`,
++`helm`, `k9s`, Lens и т.д. Дополнительный софт не нужен.
++
++## 3. Что мне доступно
++
++```bash
++kubectl auth whoami          # покажет твой username и группы (роли Warpgate)
++kubectl auth can-i --list -n <namespace>
++```
++
++Ты видишь только те namespace, на которые тебе выдали права. Кластерных прав
++(nodes, все namespace) по умолчанию нет.
++
++## Траблшутинг
++
++- **`Forbidden` / `cannot list resource ... in namespace`** — нет RoleBinding на
++  этот namespace. Запроси доступ у платформенной команды (укажи кластер +
++  namespace + нужный уровень: read/write).
++- **`Unauthorized` (401)** — протух credential из kubeconfig. Сгенерируй заново
++  в Warpgate (шаг 1).
++- **`auth whoami` показывает не тебя / нет групп** — проблема на стороне
++  Warpgate-таргета (impersonation/роли), эскалируй платформенной команде.
++- **TLS-ошибка на подключении** — устаревший CA в kubeconfig, перегенерируй.
++
++## Чего НЕ делать
++
++- Не передавай свой kubeconfig коллегам — он привязан к твоей личности, все
++  действия логируются на тебя.
++- Не нужно просить «сервис-аккаунт» или «токен кластера» — доступ выдаётся через
++  роли Warpgate + namespace.
+-- 
+2.43.0
+
