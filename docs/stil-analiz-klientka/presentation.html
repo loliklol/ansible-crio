@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Стилевой разбор — презентация</title>
+  <style>
+    :root {
+      --bg: #ebe8e3;
+      --surface: #ffffff;
+      --text: #2a2d30;
+      --muted: #5c6369;
+      --accent: #7a9bb0;
+      --stroke: #d8d4ce;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      overflow: hidden;
+      height: 100vh;
+    }
+    .deck { height: 100vh; position: relative; }
+    .slide {
+      display: none;
+      height: 100vh;
+      padding: 48px 56px 72px;
+      overflow-y: auto;
+      background: var(--surface);
+      border-top: 4px solid var(--accent);
+    }
+    .slide.active { display: block; }
+    h1 { font-size: 2rem; font-weight: 600; margin-bottom: 12px; letter-spacing: -0.02em; }
+    h2 { font-size: 1.35rem; font-weight: 600; margin: 28px 0 14px; color: var(--accent); }
+    h3 { font-size: 1.05rem; font-weight: 600; margin: 18px 0 8px; }
+    p, li { font-size: 1rem; line-height: 1.55; color: var(--text); }
+    .subtitle { color: var(--muted); font-size: 1.05rem; margin-bottom: 24px; }
+    .meta { font-size: 0.85rem; color: var(--muted); margin-top: 8px; }
+    ul { margin: 12px 0 12px 22px; }
+    li { margin-bottom: 6px; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.92rem;
+      margin-top: 12px;
+    }
+    th, td {
+      border: 1px solid var(--stroke);
+      padding: 8px 10px;
+      text-align: left;
+    }
+    th { background: #f7f5f2; font-weight: 600; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    @media (max-width: 900px) {
+      .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+      .slide { padding: 28px 20px 64px; }
+    }
+    .pill {
+      display: inline-block;
+      padding: 4px 12px;
+      border: 1px solid var(--stroke);
+      border-radius: 999px;
+      font-size: 0.85rem;
+      margin: 4px 6px 4px 0;
+      background: #f7f5f2;
+    }
+    .pill.accent { border-color: var(--accent); color: #3d5566; }
+    .callout {
+      border-left: 3px solid var(--accent);
+      padding: 12px 16px;
+      background: #f7f9fa;
+      margin: 16px 0;
+      font-size: 0.95rem;
+    }
+    .palette-section { margin-top: 16px; }
+    .swatch {
+      border: 1px solid var(--stroke);
+      border-radius: 8px;
+      overflow: hidden;
+      background: var(--surface);
+    }
+    .swatch-color { height: 56px; }
+    .swatch-info { padding: 8px 10px; font-size: 0.78rem; line-height: 1.35; }
+    .swatch-name { font-weight: 600; display: block; }
+    .swatch-hex { color: var(--muted); font-family: ui-monospace, monospace; }
+    .swatch-tag {
+      display: inline-block;
+      margin-top: 4px;
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+    }
+    figure { margin: 0; }
+    figure img {
+      width: 100%;
+      max-height: 340px;
+      object-fit: cover;
+      border-radius: 8px;
+      border: 1px solid var(--stroke);
+    }
+    figcaption { font-size: 0.8rem; color: var(--muted); margin-top: 6px; }
+    .portrait-img {
+      max-height: 420px;
+      object-fit: contain;
+      background: #f7f5f2;
+    }
+    .nav {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 24px;
+      background: var(--surface);
+      border-top: 1px solid var(--stroke);
+      z-index: 10;
+    }
+    .nav button {
+      padding: 8px 20px;
+      font-size: 0.95rem;
+      border: 1px solid var(--stroke);
+      background: var(--surface);
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .nav button:hover { background: #f7f5f2; }
+    .nav button:disabled { opacity: 0.4; cursor: default; }
+    .counter { font-size: 0.9rem; color: var(--muted); }
+    .title-slide { display: flex; flex-direction: column; justify-content: center; min-height: calc(100vh - 120px); }
+    .kpi-row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
+    .kpi {
+      flex: 1 1 200px;
+      padding: 14px 16px;
+      border: 1px solid var(--stroke);
+      border-radius: 8px;
+      background: #faf9f7;
+    }
+    .kpi strong { display: block; font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+    .kpi span { font-size: 1.05rem; font-weight: 600; margin-top: 4px; display: block; }
+    .avoid .swatch-color { opacity: 0.85; }
+    .legend { font-size: 0.85rem; color: var(--muted); margin-bottom: 12px; }
+  </style>
+</head>
+<body>
+  <div class="deck" id="deck">
+
+    <section class="slide active title-slide">
+      <h1>Стилевой разбор</h1>
+      <p class="subtitle">Фигура, колорит, гардероб, волосы, макияж · фото-анализ, декабрь 2026</p>
+      <div class="kpi-row">
+        <div class="kpi"><strong>Колорит</strong><span>Холодный neutral · Soft Summer</span></div>
+        <div class="kpi"><strong>Фигура</strong><span>Мягкие песочные часы</span></div>
+        <div class="kpi"><strong>Типаж</strong><span>Romantic / TR</span></div>
+      </div>
+      <p class="meta" style="margin-top:24px">Гипотезы по фото. Окончательный сезон — после драпинга при дневном свете.</p>
+      <p class="meta">← → или кнопки внизу · F11 для полного экрана</p>
+    </section>
+
+    <section class="slide">
+      <h1>Итоги в одном экране</h1>
+      <table>
+        <tr><th>Блок</th><th>Вывод</th></tr>
+        <tr><td>Тепло / холод</td><td><strong>Холодный</strong> с нейтралью (не тёплый тип)</td></tr>
+        <tr><td>12 сезонов</td><td><strong>Soft Summer</strong> · альт. Soft Autumn</td></tr>
+        <tr><td>Фигура</td><td>Мягкие песочные часы, округлая середина в профиле</td></tr>
+        <tr><td>Kibbe</td><td>Romantic / Theatrical Romantic</td></tr>
+        <tr><td>Волосы</td><td>2B–2C · dry cut · объём на макушке</td></tr>
+        <tr><td>Макияж</td><td>Нюд rose-brown, mauve, dusty rose</td></tr>
+      </table>
+      <div class="callout">Медь в волосах и яркий зелёный гольф на фото — окраска и одежда; подтон кожи и глаза задают <strong>приглушённую холодную</strong> палитру у лица.</div>
+    </section>
+
+    <section class="slide">
+      <h1>Портрет и лицо</h1>
+      <div class="grid-2">
+        <figure>
+          <img class="portrait-img" src="assets/portrait-salon-reference.jpg" alt="Портрет в салоне" />
+          <figcaption>Актуальный цвет: медь у лица, шоколад в глубине</figcaption>
+        </figure>
+        <div>
+          <h2>Признаки</h2>
+          <ul>
+            <li>Лицо: сердцевидное / мягкое овальное</li>
+            <li>Глаза: серо-голубые / серо-зелёные</li>
+            <li>Кожа: светлая, нейтрально-холодная, лёгкая розовина</li>
+            <li>Брови: тёмные, чёткие — средний контраст</li>
+          </ul>
+          <h2>Вырез у лица</h2>
+          <p>Предпочитать <strong>V, scoop, запах</strong>. Высокий гольф — реже; яркий зелёный у шеи заменить на <strong>приглушённый шалфей</strong>.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide">
+      <h1>Колорит: тёплый или холодный?</h1>
+      <h2>Вердикт: холодный (cool-neutral)</h2>
+      <table>
+        <tr><th>Параметр</th><th>Значение</th></tr>
+        <tr><td>Подтон кожи</td><td>Нейтрально-холодный</td></tr>
+        <tr><td>Насыщенность</td><td>Soft / muted</td></tr>
+        <tr><td>Глубина</td><td>Светлый–средний</td></tr>
+        <tr><td>Контраст черт</td><td>Низкий–средний</td></tr>
+        <tr><td>Формула сезона</td><td>soft + cool → Soft Summer</td></tr>
+      </table>
+      <p class="legend" style="margin-top:16px">Домашний тест: пыльная роза vs персик у лица; серебро vs золото; дымчато-серый vs кэмел.</p>
+    </section>
+
+    <section class="slide">
+      <h1>Палитра Soft Summer</h1>
+      <p class="subtitle">Цвета с «дымкой» — приглушённые, холодные и нейтральные. Ниже: портретная зона, нейтрали, акценты.</p>
+      <h2>Портретная зона (у лица и шеи) — приоритет</h2>
+      <div class="grid-4 palette-section" id="palette-face"></div>
+      <h2>Нейтрали и глубина</h2>
+      <div class="grid-4 palette-section" id="palette-neutral"></div>
+      <h2>Акценты и зелёные</h2>
+      <div class="grid-4 palette-section" id="palette-accent"></div>
+    </section>
+
+    <section class="slide">
+      <h1>Избегать у лица</h1>
+      <p class="legend">Допустимы внизу образа (брюки, обувь), но не в воротнике/свитере у подбородка.</p>
+      <div class="grid-4 palette-section avoid" id="palette-avoid"></div>
+      <h2>Металлы</h2>
+      <p><span class="pill accent">Серебро</span><span class="pill accent">Родий</span><span class="pill accent">Розовое золото</span><span class="pill accent">Пьютер</span></p>
+      <p class="meta">Жёлтая полированная латунь у лица — осторожно.</p>
+    </section>
+
+    <section class="slide">
+      <h1>Тип фигуры и одежда</h1>
+      <p><strong>Мягкие песочные часы</strong> — плечи ≈ бёдра, талия мягкая, полный низ и центр в профиле.</p>
+      <div class="grid-2">
+        <div>
+          <h2>Делать</h2>
+          <ul>
+            <li>Wrap, fit-and-flare с мягкой юбкой, А-силуэт</li>
+            <li>Высокая / средне-высокая посадка брюк</li>
+            <li>Мягкая талия: запах, драпировка, пояс</li>
+            <li>Трикотаж, креп, вискоза — скольжение по бёдрам</li>
+            <li>Акцент цвета <strong>у лица</strong>, низ нейтральнее</li>
+          </ul>
+        </div>
+        <div>
+          <h2>Осторожно</h2>
+          <ul>
+            <li>Boxy оверсайз без талии</li>
+            <li>Жёсткий кроп и липкий трикотаж на животе</li>
+            <li>Обрез линии на самой широкой точке бёдер</li>
+            <li>Только обтягивающие леггинсы в городском образе</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide">
+      <h1>Типаж Romantic (Kibbe)</h1>
+      <ul>
+        <li>Округлые силуэты, мягкие края, драпировка</li>
+        <li>Талия всегда обозначена мягко</li>
+        <li>Женственные детали без «детскости»</li>
+        <li>Избегать жёстких углов и тяжёлого оверсайза</li>
+      </ul>
+      <p class="callout">Альтернатива при широких костях: Soft Natural — нужен рост и очная оценка.</p>
+    </section>
+
+    <section class="slide">
+      <h1>Референсы образов</h1>
+      <p class="legend">Иллюстрации по силуэту; цвета топов — из палитры Soft Summer (пыльная роза, серо-голубой, шалфей).</p>
+      <div class="grid-3">
+        <figure>
+          <img src="assets/outfit-soft-autumn-casual.jpg" alt="Повседневный" />
+          <figcaption>Повседневный smart</figcaption>
+        </figure>
+        <figure>
+          <img src="assets/outfit-soft-autumn-evening.jpg" alt="Вечерний" />
+          <figcaption>Вечерний wrap</figcaption>
+        </figure>
+        <figure>
+          <img src="assets/outfit-soft-autumn-summer.jpg" alt="Летний" />
+          <figcaption>Летний с принтом</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="slide">
+      <h1>Волосы</h1>
+      <div class="grid-2">
+        <figure>
+          <img src="assets/hair-soft-curly-shag-reference.jpg" alt="Стрижка curly shag" />
+          <figcaption>Референс: Soft Curly Shag</figcaption>
+        </figure>
+        <div>
+          <h2>Стрижка</h2>
+          <ul>
+            <li><strong>Soft Curly Shag</strong> — приоритет</li>
+            <li>Dry cut по завитку, объём на crown</li>
+            <li>Face-framing ниже скул, curtain bangs</li>
+            <li>Тип завитка: 2B–2C</li>
+          </ul>
+          <h2>Цвет</h2>
+          <ul>
+            <li>Сейчас: медь + шоколад (салон)</li>
+            <li>Мягче к лицу: приглушённая медь или strawberry bronde</li>
+            <li>Нейтрально: mushroom mocha (6NB demi)</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide">
+      <h1>Макияж</h1>
+      <table>
+        <tr><th>Look</th><th>Ключевые оттенки</th></tr>
+        <tr><td>Как на портрете</td><td>Матовый <strong>rose-brown</strong> на губах, лёгкая база</td></tr>
+        <tr><td>Дневной</td><td>Беж холодный · taupe брови · dusty rose румяна</td></tr>
+        <tr><td>Вечерний</td><td>Какао на веке · plum-rose губы</td></tr>
+        <tr><td>Нюд</td><td>Консилер точечно · rose-beige бальзам</td></tr>
+      </table>
+      <h2>Избегать</h2>
+      <p>Чёрный контур, неоновый коралл, оранжевый бронзер, помада в тон меди у лица.</p>
+    </section>
+
+    <section class="slide">
+      <h1>Чеклист и следующие шаги</h1>
+      <ul>
+        <li>Драпинг у окна: пыльная роза vs персик; серебро vs золото</li>
+        <li>Фото волос после natural dry (без сухого расчёсывания)</li>
+        <li>Салон: анамнез окрашиваний + тест-прядь</li>
+        <li>Замеры для посадки одежды</li>
+      </ul>
+      <h2>Файлы проекта</h2>
+      <p><code>stil-analiz-klientka.md</code> · <code>stil-analiz-bundle.zip</code> · эта презентация</p>
+      <p class="meta" style="margin-top:24px">Источники: Get Wardrobe, Seasonly, Vogue (curly cut), Kibbe Romantic guides.</p>
+    </section>
+
+  </div>
+
+  <nav class="nav">
+    <button type="button" id="prev" disabled>Назад</button>
+    <span class="counter" id="counter">1 / 12</span>
+    <button type="button" id="next">Вперёд</button>
+  </nav>
+
+  <script>
+    const face = [
+      { name: "Пыльная роза", hex: "#C4979E", tag: "топ у лица" },
+      { name: "Пудровая роза", hex: "#D4B0B4", tag: "рубашка" },
+      { name: "Rose brown", hex: "#8E6A6E", tag: "трикотаж" },
+      { name: "Маува", hex: "#A07D8C", tag: "блуза" },
+      { name: "Серо-голубой", hex: "#7D93AE", tag: "рубашка" },
+      { name: "Сланцевый синий", hex: "#6A7B96", tag: "кардиган" },
+      { name: "Серо-лиловый", hex: "#8A80A6", tag: "водолазка" },
+      { name: "Пыльная лаванда", hex: "#A89CBB", tag: "шёлк" },
+    ];
+    const neutral = [
+      { name: "Soft white", hex: "#EEEBE6", tag: "база" },
+      { name: "Мягкий крем", hex: "#E8E0D5", tag: "рубашка" },
+      { name: "Голубиный серый", hex: "#A9A7AB", tag: "трикотаж" },
+      { name: "Таупе холодный", hex: "#9B8F88", tag: "жакет" },
+      { name: "Графит", hex: "#4A4C52", tag: "вместо чёрного" },
+      { name: "Slate navy", hex: "#3E4A5E", tag: "пальто" },
+      { name: "Деним muted", hex: "#5E7491", tag: "рубашка" },
+      { name: "Пьютер", hex: "#85878B", tag: "металл" },
+    ];
+    const accent = [
+      { name: "Шалфей / grey green", hex: "#8A9C8E", tag: "у лица" },
+      { name: "Эвкалипт", hex: "#7F9C92", tag: "кардиган" },
+      { name: "Дымчатый тил", hex: "#5C8686", tag: "топ" },
+      { name: "Морская пена", hex: "#9DB8B0", tag: "лёгкий акцент" },
+      { name: "Пыльная слива", hex: "#7E5C74", tag: "платье" },
+      { name: "Soft berry", hex: "#9C5470", tag: "акцент" },
+      { name: "Приглушённый бургунди", hex: "#7D4A5A", tag: "вечер" },
+      { name: "Smoky blue", hex: "#8496A8", tag: "слой" },
+    ];
+    const avoid = [
+      { name: "Оптический белый", hex: "#FDFDFD", tag: "у лица" },
+      { name: "Чистый чёрный", hex: "#111111", tag: "у шеи" },
+      { name: "Яркий зелёный", hex: "#2EA84A", tag: "гольф" },
+      { name: "Оранж", hex: "#F57B20", tag: "топ" },
+      { name: "Неон жёлтый", hex: "#F5D30F", tag: "—" },
+      { name: "Ржавчина", hex: "#A65E3E", tag: "у лица" },
+      { name: "Кобальт яркий", hex: "#0047AB", tag: "ворот" },
+      { name: "Фуксия", hex: "#FF00AA", tag: "—" },
+    ];
+
+    function renderPalette(id, items) {
+      const el = document.getElementById(id);
+      el.innerHTML = items.map((c) => `
+        <div class="swatch">
+          <div class="swatch-color" style="background:${c.hex}"></div>
+          <div class="swatch-info">
+            <span class="swatch-name">${c.name}</span>
+            <span class="swatch-hex">${c.hex}</span>
+            <span class="swatch-tag">${c.tag}</span>
+          </div>
+        </div>`).join("");
+    }
+    renderPalette("palette-face", face);
+    renderPalette("palette-neutral", neutral);
+    renderPalette("palette-accent", accent);
+    renderPalette("palette-avoid", avoid);
+
+    const slides = [...document.querySelectorAll(".slide")];
+    let i = 0;
+    const prev = document.getElementById("prev");
+    const next = document.getElementById("next");
+    const counter = document.getElementById("counter");
+
+    function go(n) {
+      slides[i].classList.remove("active");
+      i = Math.max(0, Math.min(slides.length - 1, n));
+      slides[i].classList.add("active");
+      counter.textContent = `${i + 1} / ${slides.length}`;
+      prev.disabled = i === 0;
+      next.disabled = i === slides.length - 1;
+    }
+    prev.onclick = () => go(i - 1);
+    next.onclick = () => go(i + 1);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowRight" || e.key === " ") { e.preventDefault(); go(i + 1); }
+      if (e.key === "ArrowLeft") { e.preventDefault(); go(i - 1); }
+    });
+  </script>
+</body>
+</html>
