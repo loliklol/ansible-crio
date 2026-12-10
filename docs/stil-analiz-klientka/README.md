@@ -6,6 +6,7 @@
 
 | Файл | Описание |
 |------|----------|
+| [stil-analiz-prezentaciya.pdf](./stil-analiz-prezentaciya.pdf) | **PDF-презентация** (все слайды, палитра, фото) |
 | [presentation.html](./presentation.html) | **Презентация** (12 слайдов, палитра HEX, картинки) — открыть в браузере |
 | [stil-analiz-bundle.zip](./stil-analiz-bundle.zip) | Всё в одном архиве (отчёт + картинки) |
 | [stil-analiz-klientka.md](./stil-analiz-klientka.md) | Полный отчёт Markdown |
